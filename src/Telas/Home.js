@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
 } from 'react-native';
 import globalStyles from '../styles/globalStyles';
 import { Database } from '../database/bancodedados';
@@ -44,6 +43,7 @@ function Home() {
   const [transacoes, setTransacoes] = useState([]);
   const [modalVisivel, setModalVisivel] = useState(false);
   const [modalLixeiraVisivel, setModalLixeiraVisivel] = useState(false);
+  const [confirmacaoLixeira, setConfirmacaoLixeira] = useState(null);
   
   const [nome, setNome] = useState('');
   const [valor, setValor] = useState(0);
@@ -126,47 +126,26 @@ function Home() {
   }
 
   function excluirDefinitivamente(id) {
-    Alert.alert(
-      'Excluir permanentemente',
-      'Atenção! Se você apagar, esses dados serão excluídos para sempre.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: function() {
-            Database.excluirDefinitivamente(id); 
-
-            const transacoesFiltradas = transacoes.filter(function(item) {
-              return item.id !== id;
-            });
-            recalcularTotais(transacoesFiltradas);
-            fecharModal();
-          },
-        },
-      ]
-    );
+    const excluirDaLixeira = editandoNaLixeira;
+    Database.excluirDefinitivamente(id);
+    const transacoesFiltradas = transacoes.filter(function(item) {
+      return item.id !== id;
+    });
+    recalcularTotais(transacoesFiltradas);
+    setConfirmacaoLixeira(null);
+    fecharModal();
+    if (excluirDaLixeira) {
+      setModalLixeiraVisivel(true);
+    }
   }
   
   function esvaziarLixeiraCompleta() {
     if (transacoesExcluidas.length === 0) return;
 
-    Alert.alert(
-      'Esvaziar Lixeira',
-      'Tem certeza que deseja apagar permanentemente todos os itens da lixeira? Esta ação não pode ser desfeita.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Esvaziar',
-          style: 'destructive',
-          onPress: function() {
-            Database.esvaziarLixeira();
-            const transacoesRestantes = transacoes.filter(item => !item.deletado);
-            recalcularTotais(transacoesRestantes);
-          },
-        },
-      ]
-    );
+    Database.esvaziarLixeira();
+    const transacoesRestantes = transacoes.filter(item => !item.deletado);
+    recalcularTotais(transacoesRestantes);
+    setConfirmacaoLixeira(null);
   }
 
   function recalcularTotais(lista) {
@@ -185,8 +164,6 @@ function Home() {
 
   function salvarTransacao() {
     const valorConvertido = valor;
-    const limiteNumerico = limiteEstipulado || 1;
-
     if (valorConvertido <= 0) {
       return;
     }
@@ -220,26 +197,17 @@ function Home() {
     }
 
     recalcularTotais(transacoesAtualizadas);
-
-    const novoTotalGasto = transacoesAtualizadas
-      .filter(item => !item.deletado)
-      .reduce((total, item) => total + item.valor, 0);
-
-    const porcentagem = (novoTotalGasto / limiteNumerico) * 100;
-    const ultrapassarTetodeGasto = (novoTotalGasto - limiteNumerico);
-
-    if (porcentagem > 100 && !editandoNaLixeira) {
-      Alert.alert(
-        'Limite ultrapassado',
-        `Você ultrapassou seu teto de gastos em R$ ${formatarMoeda(ultrapassarTetodeGasto)} (${porcentagem.toFixed(0) - 100}% além do seu limite!)`
-      );
-    }
-
     fecharModal();
   }
 
-  const limiteNumerico = limiteEstipulado || 1;
-  const porcentagemConsumida = (totalGasto / limiteNumerico) * 100;
+  const porcentagemConsumida = limiteEstipulado > 0
+    ? (totalGasto / limiteEstipulado) * 100
+    : 0;
+  const limiteUltrapassado = limiteEstipulado > 0 && totalGasto >= limiteEstipulado;
+  const pertoDoLimite = limiteEstipulado > 0
+    && porcentagemConsumida >= 80
+    && !limiteUltrapassado;
+  const valorAcimaDoLimite = totalGasto - limiteEstipulado;
 
   const transacoesAtivas = transacoes.filter(item => !item.deletado);
   const transacoesExcluidas = transacoes.filter(item => item.deletado);
@@ -288,11 +256,67 @@ function Home() {
         </View>
       </View>
 
+      {limiteUltrapassado ? (
+        <View style={{
+          backgroundColor: '#fee2e2',
+          borderColor: '#fca5a5',
+          borderWidth: 1,
+          borderRadius: 12,
+          padding: 14,
+          marginBottom: 8,
+        }}>
+          <Text style={{ color: '#b91c1c', fontSize: 15, fontWeight: '700' }}>
+            {valorAcimaDoLimite > 0 ? 'Limite ultrapassado' : 'Limite mensal atingido'}
+          </Text>
+          <Text style={{ color: '#991b1b', fontSize: 14, marginTop: 4 }}>
+            {valorAcimaDoLimite > 0
+              ? `Você ultrapassou seu teto em R$ ${formatarMoeda(valorAcimaDoLimite)} (${Math.round(porcentagemConsumida - 100)}% acima do limite).`
+              : 'Seus gastos chegaram ao limite mensal.'}
+          </Text>
+        </View>
+      ) : pertoDoLimite ? (
+        <View style={{
+          backgroundColor: '#fef3c7',
+          borderColor: '#fcd34d',
+          borderWidth: 1,
+          borderRadius: 12,
+          padding: 14,
+          marginBottom: 8,
+        }}>
+          <Text style={{ color: '#92400e', fontSize: 15, fontWeight: '700' }}>
+            Você está perto de atingir o limite
+          </Text>
+          <Text style={{ color: '#78350f', fontSize: 14, marginTop: 4 }}>
+            Já utilizou {Math.round(porcentagemConsumida)}% do limite mensal.
+          </Text>
+        </View>
+      ) : null}
+
       <TouchableOpacity
-        style={[globalStyles.actionButton, globalStyles.successButton, { flex: 0, marginVertical: 8 }]}
+        style={[globalStyles.actionButton, globalStyles.successButton, {
+          flex: 0,
+          flexShrink: 0,
+          width: '100%',
+          alignSelf: 'stretch',
+          minHeight: 48,
+          paddingVertical: 14,
+          paddingHorizontal: 24,
+          marginHorizontal: 0,
+          marginVertical: 8,
+        }]}
         onPress={abrirModal}
       >
-        <Text style={globalStyles.actionButtonText}>+ Registrar Gasto</Text>
+        <Text
+          style={[globalStyles.actionButtonText, {
+            color: '#ffffff',
+            fontWeight: '700',
+            textAlign: 'center',
+            flexShrink: 0,
+          }]}
+          numberOfLines={1}
+        >
+          Adicionar gasto
+        </Text>
       </TouchableOpacity>
 
       <View style={globalStyles.card}>
@@ -409,9 +433,14 @@ function Home() {
 
                   <TouchableOpacity
                     style={[globalStyles.actionButton, { backgroundColor: '#ef4444', flex: 1, marginRight: 6 }]}
-                    onPress={() => excluirDefinitivamente(idTransacaoEditando)}
+                    onPress={() => setConfirmacaoLixeira({
+                      tipo: 'excluir',
+                      id: idTransacaoEditando,
+                    })}
                   >
-                    <Text style={[globalStyles.actionButtonText, { fontSize: 13 }]}>Excluir</Text>
+                    <Text style={[globalStyles.actionButtonText, { fontSize: 13 }]} numberOfLines={1}>
+                      Excluir
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -454,7 +483,7 @@ function Home() {
         
         {transacoes.filter(item => item.deletado).length > 0 ? (
           <TouchableOpacity 
-            onPress={esvaziarLixeiraCompleta}
+            onPress={() => setConfirmacaoLixeira({ tipo: 'esvaziar' })}
             style={{ 
               backgroundColor: '#fee2e2', 
               paddingVertical: 8, 
@@ -464,7 +493,9 @@ function Home() {
               borderColor: '#fca5a5'
             }}
           >
-            <Text style={{ color: '#ef4444', fontWeight: 'bold', fontSize: 13 }}>Esvaziar</Text>
+            <Text style={{ color: '#ef4444', fontWeight: 'bold', fontSize: 13 }} numberOfLines={1}>
+              Esvaziar
+            </Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -519,6 +550,45 @@ function Home() {
     </View>
   </View>
 </Modal>
+
+      <Modal visible={confirmacaoLixeira !== null} transparent animationType="fade">
+        <View style={globalStyles.modalOverlay}>
+          <View style={[globalStyles.modalContent, { maxWidth: 440 }]}>
+            <Text style={globalStyles.modalTitle}>
+              {confirmacaoLixeira?.tipo === 'excluir' ? 'Excluir permanentemente?' : 'Esvaziar lixeira?'}
+            </Text>
+            <Text style={{ color: '#4b5563', fontSize: 15, marginBottom: 20 }}>
+              {confirmacaoLixeira?.tipo === 'excluir'
+                ? 'Este gasto será excluído para sempre. Esta ação não pode ser desfeita.'
+                : 'Todos os itens da lixeira serão excluídos para sempre. Esta ação não pode ser desfeita.'}
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <TouchableOpacity
+                style={[globalStyles.actionButton, globalStyles.modalCancelButton, { flex: 0, minWidth: 100 }]}
+                onPress={() => setConfirmacaoLixeira(null)}
+              >
+                <Text style={[globalStyles.actionButtonText, { color: '#111827' }]} numberOfLines={1}>
+                  Cancelar
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[globalStyles.actionButton, globalStyles.dangerButton, { flex: 0, minWidth: 100 }]}
+                onPress={() => {
+                  if (confirmacaoLixeira?.tipo === 'excluir') {
+                    excluirDefinitivamente(confirmacaoLixeira.id);
+                  } else if (confirmacaoLixeira?.tipo === 'esvaziar') {
+                    esvaziarLixeiraCompleta();
+                  }
+                }}
+              >
+                <Text style={globalStyles.actionButtonText} numberOfLines={1}>
+                  {confirmacaoLixeira?.tipo === 'esvaziar' ? 'Esvaziar' : 'Excluir'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
 </ScrollView>
   );

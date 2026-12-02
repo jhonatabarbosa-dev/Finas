@@ -61,6 +61,8 @@ const globalStyles = StyleSheet.create({
   },
   actionButton: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -77,6 +79,7 @@ const globalStyles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',
+    flexShrink: 1,
   },
   input: {
     backgroundColor: '#ffffff',

@@ -1,32 +1,45 @@
-import * as SQLite from 'expo-sqlite';
+const STORAGE_TRANSACOES = '@finas_transacoes';
+const STORAGE_LIMITE = '@finas_limite';
 
-const db = SQLite.openDatabaseSync('financas.db');
+function lerTransacoes() {
+  try {
+    const dados = localStorage.getItem(STORAGE_TRANSACOES);
+    return dados ? JSON.parse(dados) : [];
+  } catch (error) {
+    console.error('Erro ao ler transações:', error);
+    return [];
+  }
+}
+
+function gravarTransacoes(lista) {
+  try {
+    localStorage.setItem(STORAGE_TRANSACOES, JSON.stringify(lista));
+  } catch (error) {
+    console.error('Erro ao gravar transações:', error);
+  }
+}
 
 export const Database = {
-  configurarBanco: function() {
+  configurarBanco: function () {
     try {
-      db.execSync(`
-        CREATE TABLE IF NOT EXISTS transacoes (
-          id TEXT PRIMARY KEY NOT NULL,
-          nome TEXT NOT NULL,
-          valor REAL NOT NULL,
-          deletado INTEGER DEFAULT 0
-        );
-      `);
-      console.log('Banco de dados e tabela configurados com sucesso!');
+      if (!localStorage.getItem(STORAGE_TRANSACOES)) {
+        localStorage.setItem(STORAGE_TRANSACOES, JSON.stringify([]));
+      }
+      if (!localStorage.getItem(STORAGE_LIMITE)) {
+        localStorage.setItem(STORAGE_LIMITE, '0');
+      }
+      console.log('Banco de dados Web (localStorage) configurado com sucesso!');
     } catch (error) {
       console.error('Erro ao configurar o banco de dados:', error);
     }
   },
 
-  buscarTransacoes: function() {
+  buscarTransacoes: function () {
     try {
-
-      const resultado = db.getAllSync("SELECT * FROM transacoes WHERE id != 'config_limite'");
-      
-      return resultado.map(item => ({
+      const lista = lerTransacoes();
+      return lista.map((item) => ({
         ...item,
-        deletado: item.deletado === 1
+        deletado: Boolean(item.deletado),
       }));
     } catch (error) {
       console.error('Erro ao buscar transações do banco:', error);
@@ -34,65 +47,71 @@ export const Database = {
     }
   },
 
-  inserirTransacao: function(id, nome, valor) {
+  inserirTransacao: function (id, nome, valor) {
     try {
-      db.runSync(
-        'INSERT INTO transacoes (id, nome, valor, deletado) VALUES (?, ?, ?, 0);',
-        [id, nome, valor]
-      );
+      const lista = lerTransacoes();
+      lista.push({
+        id,
+        nome,
+        valor: Number(valor),
+        deletado: false,
+      });
+      gravarTransacoes(lista);
     } catch (error) {
       console.error('Erro ao inserir transação:', error);
     }
   },
 
-  atualizarTransacao: function(id, nome, valor, deletado) {
+  atualizarTransacao: function (id, nome, valor, deletado) {
     try {
-      const valorDeletado = deletado ? 1 : 0;
-      db.runSync(
-        'UPDATE transacoes SET nome = ?, valor = ?, deletado = ? WHERE id = ?;',
-        [nome, valor, valorDeletado, id]
+      const lista = lerTransacoes();
+      const novaLista = lista.map((item) =>
+        item.id === id
+          ? { ...item, nome, valor: Number(valor), deletado: Boolean(deletado) }
+          : item
       );
+      gravarTransacoes(novaLista);
     } catch (error) {
       console.error('Erro ao atualizar transação no banco:', error);
     }
   },
 
-  excluirDefinitivamente: function(id) {
+  excluirDefinitivamente: function (id) {
     try {
-      db.runSync('DELETE FROM transacoes WHERE id = ?;', [id]);
+      const lista = lerTransacoes();
+      const novaLista = lista.filter((item) => item.id !== id);
+      gravarTransacoes(novaLista);
     } catch (error) {
       console.error('Erro ao excluir transação definitivamente:', error);
     }
   },
 
-  esvaziarLixeira: function() {
+  esvaziarLixeira: function () {
     try {
-      db.runSync('DELETE FROM transacoes WHERE deletado = 1;');
+      const lista = lerTransacoes();
+      const novaLista = lista.filter((item) => !item.deletado);
+      gravarTransacoes(novaLista);
       console.log('Lixeira esvaziada com sucesso!');
     } catch (error) {
       console.error('Erro ao esvaziar a lixeira no banco:', error);
     }
   },
 
-  salvarLimite: function(valor) {
+  salvarLimite: function (valor) {
     try {
-    
-      db.runSync(
-        "INSERT OR REPLACE INTO transacoes (id, nome, valor, deletado) VALUES ('config_limite', 'Limite Mensal', ?, 0);",
-        [valor]
-      );
+      localStorage.setItem(STORAGE_LIMITE, String(Number(valor)));
     } catch (error) {
       console.error('Erro ao salvar limite no banco:', error);
     }
   },
 
-  buscarLimite: function() {
+  buscarLimite: function () {
     try {
-      const resultado = db.getFirstSync("SELECT valor FROM transacoes WHERE id = 'config_limite'");
-      return resultado ? resultado.valor : 0;
+      const valor = localStorage.getItem(STORAGE_LIMITE);
+      return valor ? Number(valor) : 0;
     } catch (error) {
       console.error('Erro ao buscar limite no banco:', error);
       return 0;
     }
-  }
+  },
 };
