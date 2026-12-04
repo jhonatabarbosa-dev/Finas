@@ -2,6 +2,14 @@
 
 O **Finas** é um sistema desenvolvido originalmente em React Native (no Expo Snack) e adaptado para **Web / Desktop** com React Native Web, ajudando seus usuários a gerenciarem seus gastos diários e manterem o orçamento mensal sob controle direto pelo navegador.
 
+
+
+https://github.com/user-attachments/assets/5af5df5b-6d3c-47de-958c-a4b585f54b7d
+
+
+
+
+
 ---
 
 ## 🚀 O que o Finas é capaz de fazer?
